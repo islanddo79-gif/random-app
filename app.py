@@ -275,4 +275,48 @@ if st.session_state.show_result:
             completed_count += 1
 
     hearts, days_passed, hp_message = calculate_heart_hp(s_date, completed_count)
-    heart_icons = "❤️" * hearts + "🤍" *
+    heart_icons = "❤️" * hearts + "🤍" * (5 - hearts)
+
+    st.markdown(f"""
+    <div class="hp-box">
+        <div class="hp-label">[{s_grade} {s_subject}] '{s_topic}' 기억 생명력 (경과: {max(0, days_passed)}일)</div>
+        <div class="hearts-display">{heart_icons}</div>
+        <div style="font-size: 0.95rem; color: #333;">{hp_message}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    if hearts <= 1:
+        st.error("🚨 위험 상태! 지금 바로 복습하지 않으면 기억이 완전히 사라집니다.")
+    elif hearts <= 3:
+        st.warning("⚡ 주의 상태! 체크리스트에서 복습을 완료해 하트를 회복하세요.")
+    else:
+        st.success("🌟 안전 상태! 기억력이 아주 건강하게 유지되고 있습니다.")
+
+    st.divider()
+
+    st.subheader("2️⃣ 맞춤형 자동 복습 일정표")
+    table_md = "| 복습 회차 | 예정 날짜 | 현재 상태 | 학습 팁 |\n| :---: | :---: | :---: | :--- |\n"
+    for item in review_list:
+        table_md += f"| **{item['round']}** | {item['date']} | {item['status']} | {item['tip']} |\n"
+    st.markdown(table_md)
+
+    st.subheader("3️⃣ 복습 완료 체크 (체크 시 하트 +1 ❤️)")
+    for idx, item in enumerate(review_list):
+        chk_key = f"check_{s_grade}_{s_subject}_{s_topic}_{s_date}_{idx}"
+        st.checkbox(
+            f"{item['round']} ({item['date']}) - {s_subject}: {item['topic']}",
+            key=chk_key
+        )
+
+    st.caption(f"현재 복습 달성률: {completed_count} / {len(review_list)} 완료")
+    if completed_count == len(review_list):
+        st.balloons()
+        st.success("🎉 모든 복습 퀘스트 클리어! 이제 완벽한 장기 기억이에요!")
+
+    today_reviews = [r for r in review_list if r["d_day"] == 0]
+    if today_reviews:
+        st.info(f"🔔 **오늘 알림:** '{s_topic}'의 **{today_reviews[0]['round']}** 날입니다! 지금 바로 5분만 복습해 보세요.")
+
+    if st.button("🔄 결과 화면 닫기 (다시 선택하기)"):
+        st.session_state.show_result = False
+        st.rerun()
