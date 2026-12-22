@@ -2,15 +2,86 @@ import streamlit as st
 from datetime import date, timedelta
 
 # ---------------------------------------------------------
+# 0. 페이지 설정 및 학교 알림장·게임 테마 CSS 적용
+# ---------------------------------------------------------
+st.set_page_config(
+    page_title="에빙하우스 기억 생존 알림장",
+    page_icon="🎮",
+    layout="centered"
+)
+
+custom_css = """
+<style>
+/* 전체 배경: 은은한 학교 공책(모눈종이) 패턴 */
+.stApp {
+    background-color: #fdfbf7;
+    background-image:
+        linear-gradient(#e5e0d5 1px, transparent 1px),
+        linear-gradient(90deg, #e5e0d5 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+/* 메인 제목: 학교 초록 칠판 느낌 */
+.chalkboard-title {
+    background-color: #2f5d42;
+    color: #ffffff;
+    padding: 20px 24px;
+    border-radius: 12px;
+    border: 6px solid #8b5a2b;
+    text-align: center;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+    margin-bottom: 18px;
+}
+.chalkboard-title h1 {
+    color: #fffbe6;
+    font-size: 1.8rem;
+    margin: 0;
+}
+.chalkboard-title p {
+    color: #e6f2ea;
+    font-size: 0.95rem;
+    margin: 8px 0 0 0;
+}
+
+/* 하트 생명력 카드: 게임 상태창 느낌 */
+.hp-box {
+    background-color: #fffaf0;
+    border: 3px solid #2f5d42;
+    border-radius: 14px;
+    padding: 18px;
+    text-align: center;
+    box-shadow: 4px 4px 0px #2f5d42;
+    margin-bottom: 16px;
+}
+.hearts-display {
+    font-size: 2.3rem;
+    letter-spacing: 6px;
+    margin: 10px 0;
+}
+.hp-label {
+    font-weight: bold;
+    color: #2f5d42;
+    font-size: 1.05rem;
+}
+
+/* 표 가독성 개선 */
+table {
+    background-color: #ffffff;
+    border-radius: 8px;
+    overflow: hidden;
+}
+</style>
+"""
+st.markdown(custom_css, unsafe_allow_html=True)
+
+
+# ---------------------------------------------------------
 # 1. 학년별·과목별 추천 단원 데이터 정의 (리스트, 딕셔너리 사용)
 # ---------------------------------------------------------
 grades_list = ["중학교 1학년", "중학교 2학년", "중학교 3학년", "고등학교 1학년", "고등학교 2학년", "고등학교 3학년"]
 subjects_list = ["국어", "수학", "영어", "과학", "사회/역사", "정보"]
-
-# 에빙하우스 망각곡선 기반 복습 주기 (일 단위)
 review_intervals = [1, 3, 7, 14, 30]
 
-# 학년과 과목에 따른 선택형 단원 데이터
 curriculum_data = {
     "중학교 1학년": {
         "국어": ["품사의 종류와 특성", "시적 화자와 운율", "단어의 형성", "요약하며 읽기"],
@@ -64,10 +135,10 @@ curriculum_data = {
 
 
 # ---------------------------------------------------------
-# 2. 복습 스케줄 및 기억 HP 판별 함수 (def, datetime, if-elif-else, for 사용)
+# 2. 복습 스케줄 및 하트 생명력 계산 함수 (def, datetime, if-elif-else, for 사용)
 # ---------------------------------------------------------
 def create_review_schedule(study_date, subject, topic):
-    """공부한 날짜를 기준으로 복습 날짜, D-day, 상태 메시지를 계산해 리스트로 반환합니다."""
+    """공부한 날짜 기준으로 복습 날짜, D-day, 상태 메시지를 계산합니다."""
     today = date.today()
     schedule = []
 
@@ -101,90 +172,127 @@ def create_review_schedule(study_date, subject, topic):
     return schedule
 
 
-def calculate_memory_hp(study_date):
-    """오늘 기준으로 지난 일수에 따라 대략적인 기억 잔존율(HP)을 계산합니다."""
+def calculate_heart_hp(study_date, recovered_count=0):
+    """
+    시간 경과에 따라 줄어드는 기본 하트(최대 5개)를 계산하고,
+    복습 완료 체크 개수만큼 하트를 회복시킵니다.
+    """
     days_passed = (date.today() - study_date).days
 
     if days_passed <= 0:
-        return 100, "방금 공부해서 기억이 생생해요! ✨"
+        base_hearts = 5
+        msg = "방금 공부해서 기억 하트가 꽉 차 있어요! ✨"
     elif days_passed == 1:
-        return 60, "하루가 지나 기억이 빠르게 줄어들고 있어요! (1차 복습 타이밍)"
+        base_hearts = 4
+        msg = "하루가 지나 하트가 1개 줄었어요. 1차 복습으로 채워보세요!"
     elif days_passed <= 3:
-        return 40, "반 이상 잊어버리기 직전입니다. 빠른 복습을 권장해요!"
+        base_hearts = 3
+        msg = "기억이 서서히 사라지고 있어요. 빠른 복습이 필요해요!"
     elif days_passed <= 7:
-        return 25, "위험! 복습하지 않으면 처음부터 다시 외워야 할 수도 있어요."
+        base_hearts = 2
+        msg = "위험! 하트가 2개밖에 남지 않았어요!"
+    elif days_passed <= 14:
+        base_hearts = 1
+        msg = "긴급 경고! 마지막 하트가 깜빡이고 있어요!"
     else:
-        return 10, "기억 생명력이 거의 남지 않았어요. 긴급 복습이 필요합니다!"
+        base_hearts = 0
+        msg = "기억 하트가 모두 사라졌어요. 지금 바로 심폐소생술(CPR) 복습을 시작하세요!"
+
+    # 복습을 완료한 개수만큼 하트 회복 (최대 5개)
+    final_hearts = min(5, base_hearts + recovered_count)
+
+    if recovered_count > 0 and final_hearts == 5:
+        msg = "복습으로 기억 하트를 모두 회복했어요! 완벽한 장기 기억 상태! 🏆"
+    elif recovered_count > 0:
+        msg = f"복습 완료 효과로 하트가 +{recovered_count}개 회복되었어요! 💪"
+
+    return final_hearts, days_passed, msg
 
 
 # ---------------------------------------------------------
-# 3. 화면 레이아웃 구성 (Streamlit UI)
+# 3. 화면 레이아웃 구성 (학교 칠판 헤더 + 알림장 UI)
 # ---------------------------------------------------------
-st.title("🧠 에빙하우스 망각곡선 자동 복습 알림장")
-st.write("학년과 과목, 단원을 선택하면 망각곡선에 맞춘 **1·3·7·14·30일 복습 일정**과 **기억 생명력(HP)**을 알려드립니다.")
+st.markdown("""
+<div class="chalkboard-title">
+    <h1>📋 에빙하우스 기억 생존 알림장</h1>
+    <p>시간이 지날수록 줄어드는 기억 하트(❤️)를 주기적인 복습으로 지켜내세요!</p>
+</div>
+""", unsafe_allow_html=True)
 
-# 에빙하우스 망각곡선 개념 설명 박스 (접고 펼치기 기능)
-with st.expander("📖 에빙하우스 망각곡선이 무엇인가요? (클릭해서 보기)", expanded=True):
+with st.expander("📖 에빙하우스 망각곡선 규칙 설명 (클릭해서 보기)", expanded=False):
     st.markdown("""
     독일의 심리학자 **헤르만 에빙하우스(Hermann Ebbinghaus)**가 발견한 기억의 법칙입니다.
-    사람은 무언가를 배운 뒤 **복습하지 않으면** 시간이 지날수록 기억이 급격하게 사라집니다.
-    * **20분 후:** 약 42% 망각
-    * **1일 후:** 약 67% 망각
-    * **1개월 후:** 약 79% 망각
+    배운 내용을 **복습하지 않으면** 시간이 지날수록 기억 하트(❤️)가 빠르게 사라집니다.
+    * **20분 후:** 약 42% 망각 / **1일 후:** 약 67% 망각 / **1개월 후:** 약 79% 망각
 
-    > **핵심 원리:** 기억이 완전히 사라지기 직전에 **주기적으로 반복 복습(1일 → 3일 → 7일 → 14일 → 30일)**을 해주면, 망각 속도가 점점 느려지며 **장기 기억**으로 오래 남게 됩니다!
+    > **🎮 게임 규칙:** 공부한 지 며칠이 지났는지에 따라 하트가 자동으로 줄어듭니다.  
+    > 아래 **복습 완료 체크**를 누르면 줄어든 하트를 다시 **회복(+1 ❤️)**시킬 수 있어요!
     """)
 
 st.divider()
 
-# [입력 영역] 학년 -> 과목 -> 단원 순으로 연동 선택
-st.subheader("1️⃣ 공부한 내용 선택하기")
+# [입력 영역] 학년 -> 과목 -> 단원 연동 선택
+st.subheader("1️⃣ 오늘의 공부 기록하기")
 
 col1, col2 = st.columns(2)
 with col1:
-    selected_grade = st.selectbox("학년을 선택하세요:", grades_list, index=3)  # 기본값: 고등학교 1학년
+    selected_grade = st.selectbox("학년을 선택하세요:", grades_list, index=3)
 with col2:
     selected_subject = st.selectbox("과목을 선택하세요:", subjects_list)
 
 topic_options = curriculum_data[selected_grade][selected_subject]
 selected_topic = st.selectbox(f"[{selected_grade} {selected_subject}] 공부한 단원을 선택하세요:", topic_options)
-
-study_date = st.date_input("공부한 날짜를 선택하세요:", value=date.today())
+study_date = st.date_input("공부한 날짜를 선택하세요 (과거 날짜로 바꿀수록 하트가 줄어들어요!):", value=date.today())
 
 st.divider()
 
-# 결과 화면을 보여줄지 기억하는 변수 초기화 (체크박스 클릭 시 사라짐 방지)
+# 결과 화면 상태 저장
 if "show_result" not in st.session_state:
     st.session_state.show_result = False
 
-# [결과 영역] 버튼을 누르면 show_result를 True로 저장
-if st.button("복습 스케줄 & 기억 HP 확인하기 🚀"):
+if st.button("기억 하트 & 복습 알림장 확인하기 🚀"):
     st.session_state.show_result = True
     st.session_state.saved_grade = selected_grade
     st.session_state.saved_subject = selected_subject
     st.session_state.saved_topic = selected_topic
     st.session_state.saved_date = study_date
 
-# show_result가 True인 동안에는 체크박스를 눌러도 화면이 사라지지 않음!
+# 결과 영역 (체크박스를 눌러도 사라지지 않음)
 if st.session_state.show_result:
     s_grade = st.session_state.saved_grade
     s_subject = st.session_state.saved_subject
     s_topic = st.session_state.saved_topic
     s_date = st.session_state.saved_date
 
-    hp, hp_message = calculate_memory_hp(s_date)
     review_list = create_review_schedule(s_date, s_subject, s_topic)
 
-    # 1) 현재 기억 생명력(HP) 게이지 출력
-    st.subheader(f"❤️ [{s_grade} {s_subject}] '{s_topic}' 기억 생명력(HP): {hp}%")
-    st.progress(hp)
+    # 현재 체크된 복습 개수 먼저 집계 (하트 회복에 반영)
+    completed_count = 0
+    for idx in range(len(review_list)):
+        chk_key = f"check_{s_grade}_{s_subject}_{s_topic}_{s_date}_{idx}"
+        if st.session_state.get(chk_key, False):
+            completed_count += 1
 
-    if hp <= 25:
-        st.error(hp_message)
-    elif hp <= 60:
-        st.warning(hp_message)
+    hearts, days_passed, hp_message = calculate_heart_hp(s_date, completed_count)
+
+    # 하트 문자열 생성 (채워진 하트 + 빈 하트)
+    heart_icons = "❤️" * hearts + "🤍" * (5 - hearts)
+
+    # 1) 게임 생명력(하트) 상태창 출력
+    st.markdown(f"""
+    <div class="hp-box">
+        <div class="hp-label">[{s_grade} {s_subject}] '{s_topic}' 기억 생명력 (경과: {max(0, days_passed)}일)</div>
+        <div class="hearts-display">{heart_icons}</div>
+        <div style="font-size: 0.95rem; color: #333;">{hp_message}</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    if hearts <= 1:
+        st.error("🚨 위험 상태! 지금 바로 복습하지 않으면 기억이 완전히 사라집니다.")
+    elif hearts <= 3:
+        st.warning("⚡ 주의 상태! 체크리스트에서 복습을 완료해 하트를 회복하세요.")
     else:
-        st.success(hp_message)
+        st.success("🌟 안전 상태! 기억력이 아주 건강하게 유지되고 있습니다.")
 
     st.divider()
 
@@ -195,21 +303,19 @@ if st.session_state.show_result:
         table_md += f"| **{item['round']}** | {item['date']} | {item['status']} | {item['tip']} |\n"
     st.markdown(table_md)
 
-    # 3) 복습 완료 체크리스트 (고유 key 부여)
-    st.subheader("3️⃣ 복습 완료 체크")
-    completed_count = 0
+    # 3) 복습 완료 체크리스트 (체크 시 하트가 실시간 회복!)
+    st.subheader("3️⃣ 복습 완료 체크 (체크 시 하트 +1 ❤️)")
     for idx, item in enumerate(review_list):
-        is_checked = st.checkbox(
+        chk_key = f"check_{s_grade}_{s_subject}_{s_topic}_{s_date}_{idx}"
+        st.checkbox(
             f"{item['round']} ({item['date']}) - {s_subject}: {item['topic']}",
-            key=f"check_{s_grade}_{s_subject}_{s_topic}_{s_date}_{idx}"
+            key=chk_key
         )
-        if is_checked:
-            completed_count += 1
 
     st.caption(f"현재 복습 달성률: {completed_count} / {len(review_list)} 완료")
     if completed_count == len(review_list):
         st.balloons()
-        st.success("🎉 모든 복습 주기를 완료했습니다! 이제 완벽한 장기 기억이에요!")
+        st.success("🎉 모든 복습 퀘스트 클리어! 이제 완벽한 장기 기억이에요!")
 
     # 4) 오늘 복습 알림 박스
     today_reviews = [r for r in review_list if r["d_day"] == 0]
